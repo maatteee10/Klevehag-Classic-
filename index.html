@@ -473,6 +473,13 @@ h1 { font: 700 30px/1 var(--font-display); letter-spacing: .06em; text-transform
 .vm-tile b { font-family: var(--font-display); font-size: 28px; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .vm-tile b small { font-size: 14px; font-weight: 600; color: var(--muted); font-family: inherit; }
 .vm-td { font-size: 13px; color: var(--muted); }
+.bm-hist { margin: 14px 0 4px; }
+.bm-hist summary { cursor: pointer; font-size: 14px; font-weight: 700; color: var(--accent); min-height: 40px; display: flex; align-items: center; }
+.bm-hist .vm-list { margin-top: 6px; }
+.bm-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 8px 12px; border-top: 1px solid var(--line); min-height: 52px; }
+.bm-row:first-child { border-top: 0; }
+.bm-row b { display: block; font-size: 15px; }
+.bm-row small { display: block; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .vm-sub { margin: 18px 0 6px; font-size: 14px; font-weight: 700; color: var(--fg); }
 .pgrid3 .fld { font-size: 12px; letter-spacing: .05em; white-space: nowrap; }
 .mesw { margin-bottom: 4px; }
@@ -5467,8 +5474,14 @@ th.r, td.r { text-align: right; }
       return '<div><label class="fld" for="bm-' + m[0] + '">' + m[1] + (m[2] === '%' ? ' ' : ', ') + m[2] + '</label><input class="txt" id="bm-' + m[0] + '" inputmode="decimal" autocomplete="off"' + (lv ? ' placeholder="' + esc(fmt(lv)) + '"' : '') + '></div>';
     }).join('') + '</div><div class="row"><button type="submit" class="btn primary">Spara mått</button></div></form>' +
       '<p class="progress">Sparas på dagens datum. Tomma fält behåller senaste värdet. Mät på samma sätt och tid på dagen, till exempel midjan vid naveln.</p>';
-    var td = todayKey(), tdoc = S.bm.filter(function (q) { return q.date === td; })[0];
-    if (tdoc) h += '<button type="button" class="link" data-act="bmdel" data-d="' + td + '">Ta bort dagens mått</button>';
+    if (S.bm.length) {
+      h += '<details class="bm-hist"><summary>Sparade mätningar (' + S.bm.length + ')</summary><div class="vm-list">';
+      S.bm.slice().sort(function (a, b) { return a.date < b.date ? 1 : -1; }).forEach(function (q) {
+        var parts = BM.filter(function (m) { return q.v[m[0]] > 0; }).map(function (m) { return m[1] + ' ' + fmt(q.v[m[0]]); }).join(' · ');
+        h += '<div class="bm-row"><div><b>' + FMT.dm.format(parseKey(q.date)) + '</b><small>' + esc(parts || 'Inga värden') + '</small></div><button type="button" class="link" data-act="bmdel" data-d="' + q.date + '" aria-label="Ta bort mätningen ' + esc(q.date) + '">Ta bort</button></div>';
+      });
+      h += '</div></details>';
+    }
     return h + '</section>';
   }
   function saveBm() {
