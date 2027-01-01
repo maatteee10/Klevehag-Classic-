@@ -5454,6 +5454,12 @@ th.r, td.r { text-align: right; }
   }
   var BM = [['waist', 'Midja', 'cm'], ['chest', 'Bröst', 'cm'], ['hips', 'Rumpa', 'cm'], ['arm', 'Överarm', 'cm'], ['thigh', 'Lår', 'cm'], ['calf', 'Vad', 'cm'], ['shoulders', 'Axlar', 'cm'], ['neck', 'Nacke', 'cm'], ['fat', 'Kroppsfett', '%']];
   function bmPts(key) { return S.bm.filter(function (q) { return q.v[key] > 0; }).map(function (q) { return { date: q.date, kg: q.v[key] }; }); }
+  function bfHint() {
+    var pf = S.profile || {}, est = bfCalc(bmLatest());
+    if (!(pf.height > 0) || (pf.sex !== 'm' && pf.sex !== 'f')) return '<p class="progress">Fyll i längd och kön i Profil, så kan kroppsfett räknas ut åt dig från dina mått.</p>';
+    if (est) return '<p class="progress"><b>Kroppsfett beräknat: ' + fmt(est) + ' %</b> från dina senaste mått. Lämnar du fältet tomt sparas den uträkningen. Skriver du ett eget värde gäller det i stället.</p>';
+    return '<p class="progress">Lämna Kroppsfett tomt så räknas det ut när du har mätt ' + (pf.sex === 'f' ? 'midja, rumpa och nacke' : 'midja och nacke') + '. Det är en uppskattning.</p>';
+  }
   function bmHtml() {
     var have = BM.filter(function (m) { return bmPts(m[0]).length; });
     var h = '<section class="sec"><p class="eyebrow">Kroppsmått</p>';
@@ -5473,16 +5479,31 @@ th.r, td.r { text-align: right; }
       var pts = bmPts(m[0]), lv = pts.length ? pts[pts.length - 1].kg : '';
       return '<div><label class="fld" for="bm-' + m[0] + '">' + m[1] + (m[2] === '%' ? ' ' : ', ') + m[2] + '</label><input class="txt" id="bm-' + m[0] + '" inputmode="decimal" autocomplete="off"' + (lv ? ' placeholder="' + esc(fmt(lv)) + '"' : '') + '></div>';
     }).join('') + '</div><div class="row"><button type="submit" class="btn primary">Spara mått</button></div></form>' +
-      '<p class="progress">Sparas på dagens datum. Tomma fält behåller senaste värdet. Mät på samma sätt och tid på dagen, till exempel midjan vid naveln.</p>';
+      '<p class="progress">Sparas på dagens datum. Tomma fält behåller senaste värdet. Mät på samma sätt och tid på dagen, till exempel midjan vid naveln.</p>' + bfHint();
     if (S.bm.length) {
       h += '<details class="bm-hist"><summary>Sparade mätningar (' + S.bm.length + ')</summary><div class="vm-list">';
       S.bm.slice().sort(function (a, b) { return a.date < b.date ? 1 : -1; }).forEach(function (q) {
-        var parts = BM.filter(function (m) { return q.v[m[0]] > 0; }).map(function (m) { return m[1] + ' ' + fmt(q.v[m[0]]); }).join(' · ');
+        var parts = BM.filter(function (m) { return q.v[m[0]] > 0; }).map(function (m) { return m[1] + ' ' + fmt(q.v[m[0]]) + (m[0] === 'fat' && q.v.fatEst ? ' (beräknad)' : ''); }).join(' · ');
         h += '<div class="bm-row"><div><b>' + FMT.dm.format(parseKey(q.date)) + '</b><small>' + esc(parts || 'Inga värden') + '</small></div><button type="button" class="link" data-act="bmdel" data-d="' + q.date + '" aria-label="Ta bort mätningen ' + esc(q.date) + '">Ta bort</button></div>';
       });
       h += '</div></details>';
     }
     return h + '</section>';
+  }
+  function bfCalc(v) {
+    var pf = S.profile || {}, ht = pf.height, lg = function (x) { return Math.log(x) / Math.LN10; };
+    if (!(ht > 0) || (pf.sex !== 'm' && pf.sex !== 'f')) return null;
+    var w = v.waist, n = v.neck, hp = v.hips, r;
+    if (!(w > 0) || !(n > 0)) return null;
+    if (pf.sex === 'm') { if (w <= n) return null; r = 495 / (1.0324 - 0.19077 * lg(w - n) + 0.15456 * lg(ht)) - 450; }
+    else { if (!(hp > 0) || w + hp <= n) return null; r = 495 / (1.29579 - 0.35004 * lg(w + hp - n) + 0.221 * lg(ht)) - 450; }
+    r = Math.round(r * 10) / 10;
+    return r >= 2 && r <= 70 ? r : null;
+  }
+  function bmLatest(over) {
+    var o = {}; BM.forEach(function (m) { var p = bmPts(m[0]); if (p.length) o[m[0]] = p[p.length - 1].kg; });
+    for (var k in (over || {})) o[k] = over[k];
+    return o;
   }
   function saveBm() {
     var td = todayKey(), cur = S.bm.filter(function (q) { return q.date === td; })[0], v = cur ? JSON.parse(JSON.stringify(cur.v)) : {}, any = false;
@@ -5492,11 +5513,16 @@ th.r, td.r { text-align: right; }
       if (x >= min && x <= max) { v[m[0]] = Math.round(x * 10) / 10; any = true; }
     });
     if (!any) { toast('Fyll i minst ett mått, i rimliga värden.'); return; }
+    var autoFat = false;
+    if (!String($('#bm-fat').value).trim() && (!(v.fat > 0) || v.fatEst)) {
+      var est = bfCalc(bmLatest(v));
+      if (est) { v.fat = est; v.fatEst = 1; autoFat = true; } else { delete v.fat; delete v.fatEst; }
+    } else if (String($('#bm-fat').value).trim()) delete v.fatEst;
     var bdBm = badgeStatus().filter(function (b) { return b.done; }).map(function (b) { return b.id; });
     var o = { id: 'bm-' + td.replace(/-/g, ''), kind: 'bm', date: td, v: v };
     S.bm = S.bm.filter(function (q) { return q.date !== td; }); S.bm.push(o); S.bm.sort(function (a, b) { return a.date < b.date ? -1 : 1; });
     var nbB = badgeStatus().filter(function (b) { return b.done && bdBm.indexOf(b.id) < 0; });
-    cacheBm(); dbSet(o); render(true); toast('Måtten är sparade.' + (nbB.length ? ' Nytt märke: ' + nbB[0].name + '!' : ''));
+    cacheBm(); dbSet(o); render(true); toast('Måtten är sparade.' + (autoFat ? ' Kroppsfett beräknat: ' + fmt(v.fat) + ' %.' : '') + (nbB.length ? ' Nytt märke: ' + nbB[0].name + '!' : ''));
   }
   function saveProfile() {
     var nm = String($('#pf-name').value).trim().slice(0, 30), age = parseInt($('#pf-age').value, 10), ht = num($('#pf-h').value);
