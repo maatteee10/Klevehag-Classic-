@@ -193,6 +193,7 @@ h1 { font: 700 30px/1 var(--font-display); letter-spacing: .06em; text-transform
 .rec-v { font: 700 38px/1.05 var(--font-display); color: var(--fg); font-variant-numeric: tabular-nums; }
 .rec-v small { font-size: 16px; font-weight: 600; color: var(--muted); font-family: inherit; }
 .rec-s { font-size: 13px; color: var(--muted); }
+.rec-e { font-size: 13px; font-weight: 600; color: var(--fg); }
 .rec-c { font-size: 14px; color: var(--fg); margin-top: 2px; }
 .rk-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .rk-chips i { font-style: normal; font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: var(--muted); }
@@ -1802,23 +1803,25 @@ th.r, td.r { text-align: right; }
     return T[T.length - 1];
   }
   function recordsHtml(pf, lb) {
-    var bw = lb ? lb.kg : 0, h = '<section class="sec recs"><p class="eyebrow">Mina rekord</p><div class="rk-tiles">', tot = 0, have = 0;
+    var bw = lb ? lb.kg : 0, h = '<section class="sec recs"><p class="eyebrow">Mina rekord</p><div class="rk-tiles">', tot = 0, have = 0, hsum = 0;
     PRL.forEach(function (L, i) {
       var key = norm(L[0]), st = exStats(key), E = Math.round(st.e1 * 2) / 2, ok = E > 0;
       if (ok && i < 3) { tot += E; have++; }
       var ratio = ok && bw > 0 ? E / bw : 0, tier = ratio ? tierOf(ratio / L[1], pf.sex) : null;
-      h += '<div class="rec"><b class="rec-n">' + esc(L[0]) + '</b><span class="rec-v">' + (ok ? fmt(E) + '<small> kg</small>' : '–') + '</span>';
-      h += '<span class="rec-s">' + (ok ? (st.src === 'manual' ? 'Testat 1RM' : 'Uppskattat 1RM') : 'Inget rekord än') + '</span>';
+      var hb = heavyBest(key); if (hb && i < 3) hsum += hb.kg;
+      h += '<div class="rec"><b class="rec-n">' + esc(L[0]) + '</b><span class="rec-v">' + (hb ? fmt(hb.kg) + '<small> kg</small>' : '–') + '</span>';
+      h += '<span class="rec-s">' + (hb ? 'Tyngsta lyft' + (hb.reps > 1 ? ' · ' + hb.reps + ' reps' : ' · 1 rep') + ' · ' + FMT.dm.format(new Date(hb.date)) : 'Inget rekord än') + '</span>';
+      if (ok) h += '<span class="rec-e">' + (st.src === 'manual' ? 'Testat 1RM ' : 'Uppskattat 1RM ') + fmt(E) + ' kg</span>';
       if (ok && (ratio || tier)) h += '<span class="rk-chips">' + (ratio ? '<i>' + fmt(Math.round(ratio * 100) / 100) + '× kroppsvikt</i>' : '') + (tier ? '<i class="lvl">' + esc(tier[1]) + '</i>' : '') + '</span>';
       h += '<details class="rk-edit"><summary>' + (ok ? 'Ändra' : 'Ange') + ' eget rekord</summary><form class="addex prform" data-n="' + esc(key) + '"><input class="txt" inputmode="decimal" autocomplete="off" placeholder="Kilo" aria-label="Ditt 1RM i ' + esc(L[0]) + '"><button type="submit" class="btn small">Spara</button></form></details></div>';
     });
     if (have === 3) {
       var c = cmpOf(tot), rt = bw > 0 ? tot / bw : 0;
-      h += '<div class="rec tot"><b class="rec-n">Trekamp, summa</b><span class="rec-v">' + fmt(tot) + '<small> kg</small></span>' +
-        '<span class="rec-s">Bänk + knäböj + marklyft' + (rt ? ' · ' + fmt(Math.round(rt * 10) / 10) + '× kroppsvikt' : '') + '</span>' +
+      h += '<div class="rec tot"><b class="rec-n">Trekamp, summa</b><span class="rec-v">' + fmt(hsum) + '<small> kg</small></span>' +
+        '<span class="rec-s">Tyngsta lyft: bänk + knäböj + marklyft</span><span class="rec-e">Uppskattat 1RM ' + fmt(tot) + ' kg' + (rt ? ' · ' + fmt(Math.round(rt * 10) / 10) + '× kroppsvikt' : '') + '</span>' +
         (c ? '<span class="rec-c">Tillsammans lyfter du ' + c[1] + '.</span>' : '') + '</div>';
     }
-    return h + '</div><p class="progress">Det bästa av ditt testade rekord och uppskattningen från dina loggade set. Nivån räknas mot kroppsvikt och kön i profilen, det är på skoj.</p></section>';
+    return h + '</div><p class="progress">Stora siffran är tyngsta vikten du faktiskt lyft. Uppskattat 1RM räknas ut från dina set, och nivån räknas mot det och din kroppsvikt. Det är på skoj.</p></section>';
   }
   function rekordTab(rows) {
     var h = recordsHtml(S.profile || {}, lastBw()), list = rows.filter(function (r) { return r.e1 > 0 || r.kg > 0; });
@@ -5577,6 +5580,10 @@ th.r, td.r { text-align: right; }
     S.sessions.forEach(function (se) { se.exercises.forEach(function (e) { if (norm(e.name) !== key) return; e.sets.forEach(function (t) { if (t.kg > 0 && t.reps > 0) out.push({ kg: t.kg, reps: t.reps, date: se.date }); }); }); });
     var o = S.orms[key]; if (o && o.kg > 0) out.push({ kg: o.kg, reps: 1, date: o.date });
     return out;
+  }
+  function heavyBest(key) {
+    var b = null; rkEntries(key).forEach(function (t) { if (!b || t.kg > b.kg || (t.kg === b.kg && t.reps > b.reps)) b = t; });
+    return b;
   }
   function heavyTxt(key) {
     var b = null; rkEntries(key).forEach(function (t) { if (!b || t.kg > b.kg || (t.kg === b.kg && t.reps > b.reps)) b = t; });
