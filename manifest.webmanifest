@@ -1,1 +1,17 @@
-
+{
+ "name": "Klevehag Classic",
+ "short_name": "Klevehag",
+ "description": "Träningslogg med rekord, planer, vikt och kost.",
+ "lang": "sv",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "orientation": "portrait",
+ "background_color": "#E7EAEB",
+ "theme_color": "#1F5FBF",
+ "icons": [
+  { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+  { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+  { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+ ]
+}
